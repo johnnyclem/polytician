@@ -5,6 +5,11 @@ import {
   defaultProjectionSeed,
   encodeTonnetz,
   encodeOscMessage,
+  assembleTonnetz,
+  placementsOf,
+  placeTriad,
+  placeEmbedding,
+  triadCentroid,
   osc,
   oscEvents,
   playOsc,
@@ -512,5 +517,65 @@ describe('step duration', () => {
       { seed }
     );
     expect(set.trajectory[1]!.durationBeats).toBe(4);
+  });
+});
+
+describe('hand-placed and re-assembled forms', () => {
+  const seed = defaultProjectionSeed('test-model');
+
+  it('puts every triad at its triangle centre, which snaps back to it with no error', () => {
+    for (const t of allTriads()) {
+      const [theta, phi] = triadCentroid(t);
+      const snapped = snapToTriad(theta, phi);
+      expect(snapped.triad).toEqual(t);
+      expect(snapped.quantizationError).toBeCloseTo(0, 9);
+    }
+  });
+
+  it('reproduces an encoded form, hash included, from its own placements', () => {
+    const f = encodeTonnetz(
+      [1, 2, 3, 4, 5].map(n => ({ conceptId: `c${n}`, embedding: vec(n), tombstone: n === 3 })),
+      { seed, bpm: 110, source: 'x' }
+    );
+    expect(assembleTonnetz(placementsOf(f), { seed, bpm: 110, source: 'x' })).toEqual(f);
+  });
+
+  it('builds a valid form from chosen triads, with the PLR chain between them', () => {
+    const f = assembleTonnetz(
+      [
+        { root: 0, quality: 'major' },
+        { root: 9, quality: 'minor' },
+        { root: 6, quality: 'major' },
+      ].map((t, i) => ({
+        conceptId: `hand:${i}`,
+        ...placeTriad(t as Triad),
+      })),
+      { seed }
+    );
+    expect(TonnetzThoughtFormSchema.parse(f)).toEqual(f);
+    expect(f.trajectory[1]!.transitionFromPrev).toEqual(['R']);
+    expect(f.trajectory.every(s => s.entropy === 0)).toBe(true);
+  });
+
+  it('matches encodeTonnetz when assembled from embedding placements', () => {
+    const inputs = [1, 2].map(n => ({ conceptId: `c${n}`, embedding: vec(n) }));
+    const placed = inputs.map(i => ({
+      conceptId: i.conceptId,
+      ...placeEmbedding(i.embedding, seed),
+    }));
+    expect(assembleTonnetz(placed, { seed })).toEqual(encodeTonnetz(inputs, { seed }));
+  });
+});
+
+describe('projection precision', () => {
+  const seed = defaultProjectionSeed('test-model');
+  it('rounds angles to 1e-9, inside [0, 2π), so engines that differ in the last bit agree', () => {
+    for (let s = 1; s <= 200; s++) {
+      for (const a of projectToTorus(vec(s), seed)) {
+        expect(a).toBeGreaterThanOrEqual(0);
+        expect(a).toBeLessThan(2 * Math.PI);
+        expect(Math.abs(a * 1e9 - Math.round(a * 1e9))).toBeLessThan(1e-4);
+      }
+    }
   });
 });

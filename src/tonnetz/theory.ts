@@ -218,6 +218,24 @@ export function snapToTriad(theta: number, phi: number): Snapped {
   };
 }
 
+/**
+ * The torus point at the centre of a triad's triangle (the inverse of
+ * snapToTriad for the triangle's centroid): where to put a chord that was
+ * chosen rather than projected.
+ */
+export function triadCentroid(t: Triad): [number, number] {
+  const offset = t.quality === 'major' ? 0 : 4;
+  for (let i = 0; i < TORUS_WIDTH; i++) {
+    for (let j = 0; j < TORUS_HEIGHT; j++) {
+      if (mod12(pitchAt(i, j) + offset) !== t.root) continue;
+      const c = t.quality === 'major' ? 1 / 3 : 2 / 3;
+      return [((i + c) / TORUS_WIDTH) * TWO_PI, ((j + c) / TORUS_HEIGHT) * TWO_PI];
+    }
+  }
+  /* c8 ignore next */
+  throw new Error('unreachable: every triad has a triangle');
+}
+
 function wrap(angle: number): number {
   const w = angle % TWO_PI;
   return w < 0 ? w + TWO_PI : w;
