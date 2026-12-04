@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TonnetzThoughtFormSchema } from '../tonnetz/schema.js';
 import {
   AssertionStatusSchema,
   ProvenanceMapSchema,
@@ -232,5 +233,43 @@ export const VaultMemoryRepoLogOut = z
     headSha: z.string(),
     entryCount: z.number().int(),
     conceptKeys: z.array(z.string()),
+  })
+  .strict();
+
+// --- Tonnetz ---
+
+const HarmonyTriadOut = z
+  .object({
+    root: z.number().int().min(0).max(11),
+    quality: z.enum(['major', 'minor']),
+    name: z.string(),
+  })
+  .strict();
+
+export const TranslateToTonnetzOut = z
+  .object({
+    thoughtform: TonnetzThoughtFormSchema,
+    chords: z.array(z.string()),
+    midiBase64: z.string().optional(),
+  })
+  .strict();
+
+export const QueryByHarmonyOut = z
+  .object({
+    center: HarmonyTriadOut,
+    projectionSeed: z.string(),
+    maxFlips: z.number().int(),
+    matches: z.array(
+      z
+        .object({
+          id: z.string(),
+          flips: z.number().int(),
+          triad: HarmonyTriadOut,
+          tags: z.array(z.string()),
+        })
+        .strict()
+    ),
+    scanned: z.number().int(),
+    truncated: z.boolean(),
   })
   .strict();

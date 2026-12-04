@@ -1,6 +1,6 @@
 schema = 1
 name = "polytician"
-description = "Rules for the Polytician MCP server's 20 tools: namespaces as label compartments, reads labelled with the namespace's readers, writes from trusted data its readers may see, reviewed imports and off-box AgentVault calls, plus the polytician audience source."
+description = "Rules for the Polytician MCP server's 22 tools: namespaces as label compartments, reads labelled with the namespace's readers, writes from trusted data its readers may see, reviewed imports and off-box AgentVault calls, plus the polytician audience source."
 
 [battery]
 policy = "appa.toml"

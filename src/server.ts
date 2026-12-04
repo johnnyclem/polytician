@@ -34,6 +34,7 @@ import {
   SearchConceptsOut,
 } from './mcp/output-schemas.js';
 import { registerBackupTools } from './mcp/tools/backup.js';
+import { registerTonnetzTools } from './mcp/tools/tonnetz.js';
 import { POLYTICIAN_VERSION } from './version.js';
 
 const namespaceArg = NamespaceSchema.optional().describe(
@@ -463,6 +464,10 @@ export async function createServer(): Promise<McpServer> {
         return jsonResult(stats);
       })
   );
+
+  // --- Tonnetz (harmonic ThoughtForm) ---
+
+  registerTonnetzTools(server);
 
   // --- Backups ---
 

@@ -1,7 +1,7 @@
 # polytician battery
 
-Rules for the [Polytician](../../../README.md) MCP server, all 20 tools:
-the 14 core tools and the 6 `vault_*` tools it registers when AgentVault is
+Rules for the [Polytician](../../../README.md) MCP server, all 22 tools:
+the 16 core tools and the 6 `vault_*` tools it registers when AgentVault is
 configured. Namespaces are label compartments: a call that names a
 namespace is labelled with that namespace's readers, which the bundled
 `polytician` audience source reads from a file the operator keeps. One
@@ -26,7 +26,7 @@ include = ["batteries/polytician/appa.toml"]   # see "Install" below
 ## Rules
 
 *Compartments.* `read_concept`, `list_concepts`, `search_concepts`,
-`get_stats` and `health_check` with a `namespace` restrict the result to
+`translate_to_tonnetz`, `query_by_harmony`, `get_stats` and `health_check` with a `namespace` restrict the result to
 `@polytician:namespace/<namespace>`, the readers the audience source
 reports for that namespace. `save_concept` returns the whole concept, so
 its result gets the same label, and it needs trusted data that the
