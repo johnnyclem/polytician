@@ -1,5 +1,5 @@
 # polytician battery: the Polytician MCP server (shared semantic memory),
-# all 20 tools, polytician 3.0 (this repository). Namespaces are label
+# all 22 tools, polytician 3.0 (this repository). Namespaces are label
 # compartments: a tool call that names a namespace is labelled with that
 # namespace's readers, which the `polytician` audience source bound below
 # reads from an operator-written file (POLYTICIAN_NAMESPACE_READERS). Text
@@ -73,6 +73,25 @@ delta = { audience = ["@polytician:namespace/$namespace"] }
 
 [[policy.tool]]
 name = "mcp/polytician/health_check"
+delta = { audience = ["@polytician:namespace/default"] }
+
+# Derived from the namespace's own vectors (a harmonic projection of them),
+# so the result carries the namespace's readers, like a read. Writes nothing.
+[[policy.tool]]
+name = "mcp/polytician/translate_to_tonnetz(namespace:*)"
+delta = { audience = ["@polytician:namespace/$namespace"] }
+
+[[policy.tool]]
+name = "mcp/polytician/translate_to_tonnetz"
+delta = { audience = ["@polytician:namespace/default"] }
+
+# Concept ids and tags of the namespace, found by harmonic region.
+[[policy.tool]]
+name = "mcp/polytician/query_by_harmony(namespace:*)"
+delta = { audience = ["@polytician:namespace/$namespace"] }
+
+[[policy.tool]]
+name = "mcp/polytician/query_by_harmony"
 delta = { audience = ["@polytician:namespace/default"] }
 
 # Embeds the text locally and returns the vector; nothing is stored.

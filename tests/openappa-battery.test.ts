@@ -55,7 +55,7 @@ describe('OpenAPPA battery (integrations/openappa/polytician)', () => {
       })
     );
     const served = [...(await toolNames(await createServer())), ...(await toolNames(vault))].sort();
-    expect(served).toHaveLength(20);
+    expect(served).toHaveLength(22);
 
     const covered = [...new Set(contracts().map(c => c.tool))].sort();
     expect(covered).toEqual(served);

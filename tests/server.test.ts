@@ -98,10 +98,12 @@ describe('MCP Server — Tool integration', () => {
       'import_backup',
       'list_backups',
       'list_concepts',
+      'query_by_harmony',
       'read_concept',
       'reembed_concepts',
       'save_concept',
       'search_concepts',
+      'translate_to_tonnetz',
     ]);
   });
 

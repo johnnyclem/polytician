@@ -33,6 +33,7 @@ Everything runs on your machine. Embeddings are generated in-process; there's no
 ├───────────────────────────────────────────────────────────────────┤
 │ Tools: save/read/delete/list/batch/search/convert/embed/reembed/  │
 │        health_check/get_stats/export|import|list_backups          │
+│        translate_to_tonnetz/query_by_harmony (harmonic view)      │
 │        + vault_* (optional, AgentVault)                           │
 ├───────────────────────────────────────────────────────────────────┤
 │ Embeddings: @huggingface/transformers (all-MiniLM-L6-v2, 384-dim, │
@@ -250,6 +251,27 @@ The result is stored with provenance origin `derived`, or `llm` when an LLM wrot
 ### `embed_text`
 
 `{ "text": "..." }` → `{ "dimension": 384, "embedding": [...] }`. Embeds arbitrary text without persisting a concept.
+
+### `translate_to_tonnetz` / `query_by_harmony`
+
+A **harmonic ThoughtForm** (`tonnetz/v1`): a lossy, deterministic, human-audible projection of concepts onto the Tonnetz, the torus of the 24 major and minor triads. It is for listening to and diffing a trajectory of thoughts. It cannot be decoded back into a concept, and it is not a substitute for `search_concepts`. Both tools are read-only.
+
+- `translate_to_tonnetz { conceptIds, namespace?, bpm?, projectionSeed?, includeMidi?, octave?, passingChords? }` reads each concept's vector, in the order given (an id may repeat, which is a return to that concept's triad), and returns `{ thoughtform, chords, midiBase64? }`. Each step carries its `triad` (root, quality, `extensions`, `torusCoord`), the shortest chain of P/L/R moves from the previous step (`transitionFromPrev`), and `entropy`. `chords` names the triads (`["C", "Am", "F#m"]`). `includeMidi` adds a format-0 Standard MIDI File, base64-encoded.
+- `query_by_harmony { chord, maxFlips?, namespace?, limit?, projectionSeed? }` returns the concepts in a namespace whose home triad is within `maxFlips` (0 to 2, default 1) P/L/R moves of `chord` (`C`, `Am`, `F#`, `Ebm`), nearest first, with `scanned` and `truncated`. It computes each vector's triad on the fly, so it is a linear scan of up to 5,000 concepts, not an index lookup.
+
+How a vector becomes a chord:
+
+1. Four orthonormal directions (Gram-Schmidt over seeded Gaussian vectors) make two planes, and the vector's angle in each plane, `atan2` of its two components, gives `(theta, phi)` in `[0, 2π)²`. The angle ignores scale, so nothing is normalised or squashed. The seed is stored in the form; the default is pinned to the embedding model, so coordinates change only when the model does.
+2. The point snaps to the Tonnetz triangle that encloses it: the home triad. `theta` runs along the fifth axis, `phi` along the major-third axis.
+3. `entropy` is the point's distance from its triangle's centre, 0 to 1 (a caller may supply a confidence instead). Above 0.2, 0.5 and 0.8 the chord gains a 7th, then a 9th, then a #11, each a third above the last.
+4. Consecutive triads are joined by the shortest P/L/R path (breadth-first over the 24-triad graph, at most 5 flips; ties break P, then L, then R). A step lasts one beat plus half a beat per flip beyond the first, so a leap has time to be heard. **P** flips C ↔ Cm, **R** C ↔ Am, **L** C ↔ Em.
+5. A concept with `assertionStatus: "retracted"` stays in the path but is rendered without its root, a hollow interval.
+
+In the MIDI file, each chord keeps the common tones of the one before and moves the remaining voice by a semitone or whole tone; the chords between the ends of a multi-flip transition are sounded within the step's duration (`passingChords: false` plays only the destination). Entropy softens velocity, and extension notes sound at half level.
+
+`src/tonnetz/osc.ts` also encodes the trajectory as OSC 1.0 packets (`oscEvents`) and can send them over UDP (`playOsc`, default `127.0.0.1:9000`) to a synth or DAW. It is a library only: no tool or write path sends anything, so nothing leaves the machine unless code calls it.
+
+A 2-D projection keeps little of a 384-dimensional vector: read the 24 regions as a coarse locality-sensitive hash. Distinct concepts often share a triad, and a pair that is close in meaning can straddle a triangle edge.
 
 ### `health_check` / `get_stats`
 
