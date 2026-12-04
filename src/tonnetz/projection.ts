@@ -72,6 +72,7 @@ function basisFor(seed: string, dimension: number): Float64Array[] {
 }
 
 const TURN = 2 * Math.PI;
+const ANGLE_STEPS = 1e9;
 
 /** (theta, phi) in [0, 2π) for `embedding`: its angle in each of the two seeded planes. */
 export function projectToTorus(embedding: ArrayLike<number>, seed: string): [number, number] {
@@ -102,9 +103,12 @@ export function projectToTorus(embedding: ArrayLike<number>, seed: string): [num
     c += x * w1[i]!;
     d += x * w2[i]!;
   }
+  // JS engines may differ in the last bit of Math.sin/cos/log, which would give two machines
+  // different coordinates (and so a different content hash) for the same vector. Rounding to
+  // 1e-9 rad, far above that noise and far below anything audible, makes them agree.
   const angle = (y: number, x: number): number => {
     const t = Math.atan2(y, x);
-    return t < 0 ? Math.min(t + TURN, TURN - Number.EPSILON * TURN) : t;
+    return Math.round((t < 0 ? t + TURN : t) * ANGLE_STEPS) / ANGLE_STEPS;
   };
   return [angle(b, a), angle(d, c)];
 }

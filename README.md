@@ -271,6 +271,8 @@ In the MIDI file, each chord keeps the common tones of the one before and moves 
 
 `src/tonnetz/osc.ts` also encodes the trajectory as OSC 1.0 packets (`oscEvents`) and can send them over UDP (`playOsc`, default `127.0.0.1:9000`) to a synth or DAW. It is a library only: no tool or write path sends anything, so nothing leaves the machine unless code calls it.
 
+**Visualizer.** [`docs/tonnetz-visualizer.html`](docs/tonnetz-visualizer.html) is a single page (open it from disk; no server, no network requests) that runs the same engine in the browser: a Tonnetz lattice you can click or steer with P, L and R, a polyphonic Web Audio synth that plays the engine's voicing (held common tones sustain; entropy drives the filter), a timeline, MIDI export, and the live `tonnetz/v1` JSON with a schema check. Paste the output of `embed_text` to project a real embedding, or paste a `translate_to_tonnetz` result to load and play it; the page re-derives the content hash and tells you whether it matches. It is built from `visualizer/` and `src/tonnetz/` by `npm run build:visualizer`, and a test fails if the committed page is stale.
+
 A 2-D projection keeps little of a 384-dimensional vector: read the 24 regions as a coarse locality-sensitive hash. Distinct concepts often share a triad, and a pair that is close in meaning can straddle a triangle edge.
 
 ### `health_check` / `get_stats`

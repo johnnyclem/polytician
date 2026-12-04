@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:" />
+<title>Tonnetz ThoughtForm Visualizer</title>
+<style>
+:root{--bg:#121214;--panel:#1c1c20;--rec:#151518;--elev:#24242a;--line:#2b2b33;--line2:#3d3d48;--text:#e8e6e1;--mute:#8e8c86;--ember:#ff6b35;--ember-d:rgba(255,107,53,.2);--minor:#329f9b;--sage:#5fa88a;--sage-d:rgba(95,168,138,.22);--bad:#e5484d;--mono:'JetBrains Mono','SF Mono','Fira Code',ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:13px/1.45 var(--mono);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.shell{max-width:1400px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px;min-height:100vh}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.brand{display:flex;align-items:center;gap:10px}
+.led{width:9px;height:9px;border-radius:50%;background:#44444d;transition:.2s}
+.led.on{background:var(--ember);box-shadow:0 0 8px var(--ember),0 0 16px rgba(255,107,53,.45)}
+.title{font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase}
+.sub{font-size:11px;color:var(--mute)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.workspace{display:grid;grid-template-columns:1fr 360px;gap:14px;flex:1;min-height:460px}
+@media(max-width:960px){.workspace{grid-template-columns:1fr}}
+.canvas-wrap{position:relative;flex:1;min-height:380px;background:radial-gradient(circle at 50% 50%,#1a1a20,#121215);cursor:crosshair}
+canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;pointer-events:none}
+.pill{background:rgba(18,18,20,.86);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:11px;display:flex;align-items:center;gap:10px}
+.hud-chord{font-size:16px;font-weight:700;color:var(--ember)}.minor{color:var(--minor)!important}
+.sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.rack{padding:14px;display:flex;flex-direction:column;gap:16px;overflow-y:auto}
+.group{display:flex;flex-direction:column;gap:8px}
+.label{display:flex;justify-content:space-between;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mute)}
+.label b{color:var(--text);font-weight:600}
+.btn{font:600 12px var(--mono);color:var(--text);background:linear-gradient(180deg,#27272e,#1e1e24);border:1px solid var(--line2);border-radius:6px;padding:8px 12px;cursor:pointer;box-shadow:0 2px 0 #0d0d0f;user-select:none}
+.btn:hover{border-color:#555564}.btn:active{transform:translateY(1px);box-shadow:0 1px 0 #0d0d0f}
+.btn:focus-visible,.input:focus-visible{outline:2px solid var(--ember);outline-offset:1px}
+.btn.primary{background:linear-gradient(180deg,#ff7a49,#e65522);border-color:#ff8e64;color:#121214}
+.btn.on{border-color:var(--ember);color:var(--ember);background:var(--ember-d)}
+.btn.sage{border-color:var(--sage);color:var(--sage);background:var(--sage-d)}
+.plr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.plr .btn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px}
+.plr .op{font-size:16px;color:var(--ember)}.plr .d{font-size:10px;color:var(--mute);font-weight:400}
+.plr .t{font-size:11px;background:var(--rec);border:1px solid var(--line);padding:2px 6px;border-radius:4px}
+.input{width:100%;min-width:0;background:var(--rec);border:1px solid var(--line);border-radius:6px;color:var(--text);font:12px var(--mono);padding:8px 10px}
+textarea.input{resize:vertical;min-height:64px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:10px var(--mono);color:var(--mute);background:var(--rec);border:1px solid var(--line);border-radius:4px;padding:3px 7px;cursor:pointer}
+.chip:hover{color:var(--text);border-color:var(--line2)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;background:var(--rec);border:1px solid var(--line);border-radius:999px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--ember);border:2px solid var(--bg);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--ember);border:2px solid var(--bg);cursor:pointer}
+.voices{background:var(--rec);border:1px solid var(--line);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:11px}
+.voices .r{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.badges{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.badge{padding:2px 5px;border-radius:3px;font-size:10px;font-weight:600;background:var(--elev);border:1px solid var(--line)}
+.badge.held{color:var(--sage);border-color:rgba(95,168,138,.5);background:var(--sage-d)}
+.badge.moved{color:var(--ember);border-color:rgba(255,107,53,.5);background:var(--ember-d)}
+.transport{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.bpm{display:flex;align-items:center;gap:8px;background:var(--rec);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:11px}
+.bpm input{width:90px}
+.timeline{display:flex;gap:8px;padding:12px 14px;overflow-x:auto;background:var(--rec);min-height:92px}
+.card{flex:0 0 auto;min-width:112px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.card:hover{border-color:var(--line2)}
+.card.active{border-color:var(--ember);box-shadow:0 0 0 1px var(--ember),0 0 14px rgba(255,107,53,.22);background:#221d1c}
+.card .top{display:flex;justify-content:space-between;gap:6px}
+.card .chord{font-weight:700;font-size:14px}
+.card .plrtag{font-size:10px;padding:1px 5px;border-radius:3px;background:var(--rec);border:1px solid var(--line);color:var(--ember);font-weight:600}
+.card .cid{font-size:10px;color:var(--mute);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 14px;font-size:11px;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;border-top:1px solid var(--line)}
+.drawer-body{display:none;padding:0 14px 14px;gap:10px;flex-direction:column}.open .drawer-body{display:flex}
+pre{background:var(--rec);border:1px solid var(--line);border-radius:6px;padding:12px;max-height:260px;overflow:auto;font-size:11px;color:#c9c6be}
+.valid{font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid}
+.valid.ok{color:var(--sage);border-color:var(--sage)}.valid.no{color:var(--bad);border-color:var(--bad)}
+.toast{position:fixed;right:20px;bottom:20px;background:var(--elev);border:1px solid var(--ember);padding:9px 14px;border-radius:6px;font-size:12px;opacity:0;transform:translateY(10px);pointer-events:none;transition:.2s;z-index:9;max-width:70vw}
+.toast.show{opacity:1;transform:none}
+.note{font-size:10px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand"><div id="led" class="led"></div><div><div class="title">Tonnetz ThoughtForm</div><div class="sub">Runs the Polytician engine (src/tonnetz) in your browser. Nothing leaves this page.</div></div></div>
+    <div class="row">
+      <label class="row note">VOL <input id="volume" type="range" min="0" max="1" step="0.01" value="0.55" style="width:90px" aria-label="Volume" /></label>
+      <button id="audioBtn" class="btn" type="button">AUDIO: OFF</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="panel">
+      <div class="phead"><span>Tonnetz lattice · fifths across, thirds on the diagonals</span><span>click a triangle to add it</span></div>
+      <div class="canvas-wrap" id="wrap">
+        <canvas id="cv" aria-label="Tonnetz lattice"></canvas>
+        <div class="hud">
+          <div class="pill"><span id="hudChord" class="hud-chord">C</span><span id="hudQuality" class="note">MAJOR</span><span id="hudPlr" style="color:var(--sage)">HOME</span></div>
+          <div class="pill"><span><span class="sw" style="background:var(--ember)"></span>Major</span><span><span class="sw" style="background:var(--minor)"></span>Minor</span><span><span class="sw" style="background:var(--sage)"></span>Held tone</span></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="phead"><span>Steering &amp; projector</span><span id="lpf">LPF</span></div>
+      <div class="rack">
+        <div class="group">
+          <div class="label"><span>Neo-Riemannian</span><span>keys P · L · R</span></div>
+          <div class="plr">
+            <button class="btn" id="bP" type="button" title="Parallel: C ↔ Cm"><span class="op">P</span><span class="d">Parallel</span><span class="t" id="tP"></span></button>
+            <button class="btn" id="bL" type="button" title="Leading-tone exchange: C ↔ Em"><span class="op">L</span><span class="d">Leading</span><span class="t" id="tL"></span></button>
+            <button class="btn" id="bR" type="button" title="Relative: C ↔ Am"><span class="op">R</span><span class="d">Relative</span><span class="t" id="tR"></span></button>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="label"><span>Project an embedding</span><span>384-d → torus</span></div>
+          <textarea id="embIn" class="input" spellcheck="false" placeholder="Paste a 384-number JSON array, or the output of the embed_text tool"></textarea>
+          <input id="seed" class="input" spellcheck="false" aria-label="Projection seed" />
+          <button id="projectBtn" class="btn primary" type="button">PROJECT</button>
+          <div class="chips" id="chips"></div>
+          <div class="note">Chips are demo vectors from a seeded generator: they exercise the projector but carry no meaning. Real concepts come from the embed_text or translate_to_tonnetz tools.</div>
+        </div>
+
+        <div class="group">
+          <div class="label"><span>Entropy of the selected step</span><b id="entVal">0.00</b></div>
+          <input id="entropy" type="range" min="0" max="1" step="0.01" value="0" aria-label="Entropy" />
+          <div class="label"><span>pure</span><span>+7th ≥.2</span><span>+9th ≥.5</span><span>+#11 ≥.8</span></div>
+        </div>
+
+        <div class="group">
+          <div class="label"><span>Voice-leading</span><span id="coords"></span></div>
+          <div class="voices">
+            <div class="r"><span class="note">HELD</span><div class="badges" id="held"></div></div>
+            <div class="r"><span class="note">MOVED / NEW</span><div class="badges" id="moved"></div></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <section class="panel">
+    <div class="transport">
+      <div class="row">
+        <button id="playBtn" class="btn primary" type="button">▶ PLAY</button>
+        <button id="loopBtn" class="btn" type="button">LOOP</button>
+        <button id="passBtn" class="btn on" type="button" title="Sound the chords between the ends of a multi-flip move">PASSING CHORDS</button>
+        <button id="walkBtn" class="btn" type="button">RANDOM WALK</button>
+        <div class="bpm"><span class="note">BPM</span><input id="bpm" type="range" min="40" max="180" step="1" value="90" aria-label="Tempo" /><span id="bpmVal">90</span></div>
+      </div>
+      <div class="row">
+        <button id="clearBtn" class="btn" type="button">CLEAR</button>
+        <button id="midiBtn" class="btn" type="button">EXPORT .MID</button>
+      </div>
+    </div>
+    <div class="timeline" id="timeline"></div>
+    <div class="drawer" id="drawer">
+      <div class="drawer-head"><button class="btn" id="drawerBtn" type="button" style="padding:3px 8px;font-size:10px">▸ tonnetz/v1 JSON</button><span class="row"><span id="valid" class="valid"></span><button class="btn" id="copyBtn" type="button" style="padding:3px 8px;font-size:10px">COPY</button></span></div>
+      <div class="drawer-body">
+        <pre id="json"></pre>
+        <div class="label"><span>Load a thoughtform (from translate_to_tonnetz)</span></div>
+        <textarea id="loadIn" class="input" spellcheck="false" placeholder='Paste the tool result: either {"thoughtform": …} or the thoughtform itself'></textarea>
+        <button id="loadBtn" class="btn" type="button">LOAD</button>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast" class="toast" role="status"></div>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>
