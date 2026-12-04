@@ -3,14 +3,18 @@ import { createHash } from 'node:crypto';
 /**
  * Seeded projection of an embedding onto the Tonnetz torus.
  *
- * The 384 x 2 matrix is Gaussian (a Johnson-Lindenstrauss random projection)
- * and is generated from SHA-256 of the seed, so it is the same on every
- * machine and every run. The seed is stored with each thoughtform; change it
- * (say, with the embedding model) and coordinates change with it.
+ * Four orthonormal directions (Gram-Schmidt over seeded Gaussian vectors)
+ * form two planes. The angle of the vector within each plane, atan2 of its
+ * two components, is one torus coordinate. atan2 ignores scale, so no
+ * normalisation constant or squashing function is involved, and a vector's
+ * length never matters. The Gaussian vectors come from SHA-256 of the seed in
+ * counter mode, so the planes are the same on every machine and every run.
+ * The seed is stored with each thoughtform; change it (say, with the
+ * embedding model) and coordinates change with it.
  *
- * Two dimensions keep very little of a 384-dimensional vector. Treat the
- * result as a coarse locality-sensitive hash into 24 buckets: nearby vectors
- * tend to share a triangle, and distinct concepts often will too.
+ * Two angles keep very little of a 384-dimensional vector. Treat the result
+ * as a coarse locality-sensitive hash into 24 buckets: nearby vectors tend to
+ * share a triangle, and distinct concepts often will too.
  */
 
 /** 53 uniform random bits in (0, 1), from SHA-256 in counter mode. */
@@ -39,34 +43,37 @@ function gaussians(seed: string, n: number): Float64Array {
   return out;
 }
 
-const matrices = new Map<string, Float64Array>();
+const bases = new Map<string, Float64Array[]>();
 
-function matrixFor(seed: string, dimension: number): Float64Array {
+/** Four orthonormal vectors of length `dimension`, fixed by the seed. */
+function basisFor(seed: string, dimension: number): Float64Array[] {
+  if (dimension < 4) throw new RangeError('embedding needs at least 4 dimensions');
   const key = `${dimension}:${seed}`;
-  let m = matrices.get(key);
-  if (!m) {
-    m = gaussians(seed, dimension * 2);
-    matrices.set(key, m);
+  let basis = bases.get(key);
+  if (!basis) {
+    const noise = gaussians(seed, dimension * 4);
+    basis = [];
+    for (let k = 0; k < 4; k++) {
+      const v = noise.slice(k * dimension, (k + 1) * dimension);
+      for (const prev of basis) {
+        let proj = 0;
+        for (let i = 0; i < dimension; i++) proj += v[i]! * prev[i]!;
+        for (let i = 0; i < dimension; i++) v[i] = v[i]! - proj * prev[i]!;
+      }
+      let norm = 0;
+      for (let i = 0; i < dimension; i++) norm += v[i]! * v[i]!;
+      norm = Math.sqrt(norm);
+      for (let i = 0; i < dimension; i++) v[i] = v[i]! / norm;
+      basis.push(v);
+    }
+    bases.set(key, basis);
   }
-  return m;
+  return basis;
 }
 
-/** Standard normal CDF (Abramowitz & Stegun 26.2.17-style erf, error < 1.5e-7). */
-function normalCdf(z: number): number {
-  const t = 1 / (1 + 0.2316419 * Math.abs(z));
-  const poly =
-    t *
-    (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-  const tail = Math.exp((-z * z) / 2) * 0.3989422804014327 * poly;
-  return z >= 0 ? 1 - tail : tail;
-}
+const TURN = 2 * Math.PI;
 
-/**
- * (theta, phi) in [0, 2π) for `embedding`. The vector is normalised, projected
- * to two Gaussian coordinates, and each is pushed through the normal CDF, so
- * the points are spread evenly over the torus and a small change in the
- * vector moves the point a small distance (no angle wrap-around).
- */
+/** (theta, phi) in [0, 2π) for `embedding`: its angle in each of the two seeded planes. */
 export function projectToTorus(embedding: ArrayLike<number>, seed: string): [number, number] {
   const n = embedding.length;
   if (n === 0) throw new RangeError('embedding is empty');
@@ -77,22 +84,29 @@ export function projectToTorus(embedding: ArrayLike<number>, seed: string): [num
     norm += x * x;
   }
   if (norm === 0) throw new RangeError('embedding is all zero');
-  const scale = 1 / Math.sqrt(norm);
 
-  const m = matrixFor(seed, n);
+  const [u1, u2, w1, w2] = basisFor(seed, n) as [
+    Float64Array,
+    Float64Array,
+    Float64Array,
+    Float64Array,
+  ];
   let a = 0;
   let b = 0;
+  let c = 0;
+  let d = 0;
   for (let i = 0; i < n; i++) {
-    const x = embedding[i]! * scale;
-    a += x * m[2 * i]!;
-    b += x * m[2 * i + 1]!;
+    const x = embedding[i]!;
+    a += x * u1[i]!;
+    b += x * u2[i]!;
+    c += x * w1[i]!;
+    d += x * w2[i]!;
   }
-  // For a unit vector each of a, b is N(0, 1); the CDF makes it uniform on (0, 1).
-  const turn = 2 * Math.PI;
-  return [
-    Math.min(normalCdf(a), 1 - Number.EPSILON) * turn,
-    Math.min(normalCdf(b), 1 - Number.EPSILON) * turn,
-  ];
+  const angle = (y: number, x: number): number => {
+    const t = Math.atan2(y, x);
+    return t < 0 ? Math.min(t + TURN, TURN - Number.EPSILON * TURN) : t;
+  };
+  return [angle(b, a), angle(d, c)];
 }
 
 /** The default seed: pinned to the embedding model, since vectors from another model mean something else. */

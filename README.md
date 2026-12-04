@@ -261,13 +261,15 @@ A **harmonic ThoughtForm** (`tonnetz/v1`): a lossy, deterministic, human-audible
 
 How a vector becomes a chord:
 
-1. The vector is normalised and multiplied by a seeded 384 × 2 Gaussian matrix (the seed is stored in the form; the default is pinned to the embedding model, so coordinates change only when the model does). Each result goes through the normal CDF, which spreads concepts evenly over the torus and keeps nearby vectors nearby: `(theta, phi)` in `[0, 2π)²`.
+1. Four orthonormal directions (Gram-Schmidt over seeded Gaussian vectors) make two planes, and the vector's angle in each plane, `atan2` of its two components, gives `(theta, phi)` in `[0, 2π)²`. The angle ignores scale, so nothing is normalised or squashed. The seed is stored in the form; the default is pinned to the embedding model, so coordinates change only when the model does.
 2. The point snaps to the Tonnetz triangle that encloses it: the home triad. `theta` runs along the fifth axis, `phi` along the major-third axis.
 3. `entropy` is the point's distance from its triangle's centre, 0 to 1 (a caller may supply a confidence instead). Above 0.2, 0.5 and 0.8 the chord gains a 7th, then a 9th, then a #11, each a third above the last.
-4. Consecutive triads are joined by the shortest P/L/R path (breadth-first over the 24-triad graph; ties break P, then L, then R). **P** flips C ↔ Cm, **R** C ↔ Am, **L** C ↔ Em.
+4. Consecutive triads are joined by the shortest P/L/R path (breadth-first over the 24-triad graph, at most 5 flips; ties break P, then L, then R). A step lasts one beat plus half a beat per flip beyond the first, so a leap has time to be heard. **P** flips C ↔ Cm, **R** C ↔ Am, **L** C ↔ Em.
 5. A concept with `assertionStatus: "retracted"` stays in the path but is rendered without its root, a hollow interval.
 
 In the MIDI file, each chord keeps the common tones of the one before and moves the remaining voice by a semitone or whole tone; the chords between the ends of a multi-flip transition are sounded within the step's duration (`passingChords: false` plays only the destination). Entropy softens velocity, and extension notes sound at half level.
+
+`src/tonnetz/osc.ts` also encodes the trajectory as OSC 1.0 packets (`oscEvents`) and can send them over UDP (`playOsc`, default `127.0.0.1:9000`) to a synth or DAW. It is a library only: no tool or write path sends anything, so nothing leaves the machine unless code calls it.
 
 A 2-D projection keeps little of a 384-dimensional vector: read the 24 regions as a coarse locality-sensitive hash. Distinct concepts often share a triad, and a pair that is close in meaning can straddle a triangle edge.
 

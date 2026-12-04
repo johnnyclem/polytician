@@ -22,6 +22,11 @@ export interface RenderOptions {
 
 /** A chord as sounded: voices in ascending order of the notes the lead produced. */
 export interface VoicedChord {
+  /** Index into the trajectory of the step this chord belongs to. */
+  stepIndex: number;
+  /** The triad sounded (a passing chord's own, not the step's). */
+  triad: Triad;
+  entropy: number;
   startBeat: number;
   durationBeats: number;
   notes: TonnetzNode[];
@@ -119,6 +124,7 @@ export function voiceTrajectory(
     triad: Triad,
     step: TonnetzStep,
     extensions: readonly number[],
+    stepIndex: number,
     startBeat: number,
     durationBeats: number,
     final: boolean
@@ -131,13 +137,16 @@ export function voiceTrajectory(
     const core = hollow ? next.filter((_, v) => v !== rootVoice) : next;
     const tails = final && !hollow ? stackAbove(Math.max(...next), extensions) : [];
     chords.push({
+      stepIndex,
+      triad,
+      entropy: step.entropy,
       startBeat,
       durationBeats,
       notes: [...core.map(m => node(m, velocity)), ...tails.map(m => node(m, velocity / 2))],
     });
   };
 
-  for (const step of form.trajectory) {
+  for (const [index, step] of form.trajectory.entries()) {
     const triad: Triad = {
       root: step.triad.root,
       quality: step.triad.quality as 'major' | 'minor',
@@ -153,13 +162,14 @@ export function voiceTrajectory(
           stop,
           step,
           step.triad.extensions ?? [],
+          index,
           beat + k * each,
           each,
           k === stops.length - 1
         );
       });
     } else {
-      sound(triad, step, step.triad.extensions ?? [], beat, step.durationBeats, true);
+      sound(triad, step, step.triad.extensions ?? [], index, beat, step.durationBeats, true);
     }
     beat += step.durationBeats;
   }

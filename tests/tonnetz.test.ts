@@ -4,6 +4,10 @@ import {
   applyPLR,
   defaultProjectionSeed,
   encodeTonnetz,
+  encodeOscMessage,
+  osc,
+  oscEvents,
+  playOsc,
   extensionsFor,
   pitchAt,
   plrDistance,
@@ -372,5 +376,141 @@ describe('voice-leading and MIDI', () => {
     const f = formOf([C]);
     expect(() => renderMidi(f, { octave: 9 })).toThrow(RangeError);
     expect(() => renderMidi(f, { channel: 16 })).toThrow(RangeError);
+  });
+});
+
+describe('OSC', () => {
+  const seed = defaultProjectionSeed('test-model');
+
+  /** A minimal OSC 1.0 decoder, written separately from the encoder. */
+  function decode(packet: Uint8Array): {
+    address: string;
+    args: Array<number | string>;
+    tags: string;
+  } {
+    const b = Buffer.from(packet);
+    let p = 0;
+    const str = (): string => {
+      const end = b.indexOf(0, p);
+      const s = b.toString('utf8', p, end);
+      p = (end + 4) & ~3;
+      return s;
+    };
+    const address = str();
+    const tags = str();
+    expect(tags.startsWith(',')).toBe(true);
+    const args = [...tags.slice(1)].map(t => {
+      if (t === 's') return str();
+      const v = t === 'i' ? b.readInt32BE(p) : b.readFloatBE(p);
+      p += 4;
+      return v;
+    });
+    expect(p).toBe(b.length);
+    expect(b.length % 4).toBe(0);
+    return { address, args, tags };
+  }
+
+  it('encodes strings, ints and floats big-endian, padded to four bytes', () => {
+    expect(Array.from(encodeOscMessage('/a', [osc.int(1)]))).toEqual([
+      0x2f, 0x61, 0, 0, 0x2c, 0x69, 0, 0, 0, 0, 0, 1,
+    ]);
+    const m = decode(encodeOscMessage('/x/y', [osc.string('hi'), osc.int(-3), osc.float(0.5)]));
+    expect(m).toEqual({ address: '/x/y', args: ['hi', -3, 0.5], tags: ',sif' });
+    expect(decode(encodeOscMessage('/empty')).tags).toBe(',');
+    // A string whose length is a multiple of four still gets a full null word.
+    expect(decode(encodeOscMessage('/abc', [osc.string('abcd')])).args).toEqual(['abcd']);
+  });
+
+  it('keeps a float a float even when its value is a whole number', () => {
+    expect(decode(encodeOscMessage('/e', [osc.float(0)])).tags).toBe(',f');
+    expect(decode(encodeOscMessage('/e', [osc.float(1)])).tags).toBe(',f');
+  });
+
+  it('rejects bad addresses and out-of-range values', () => {
+    expect(() => encodeOscMessage('no-slash')).toThrow(RangeError);
+    expect(() => encodeOscMessage('/a b')).toThrow(RangeError);
+    expect(() => encodeOscMessage('/a', [osc.int(2 ** 31)])).toThrow(RangeError);
+    expect(() => encodeOscMessage('/a', [osc.int(1.5)])).toThrow(RangeError);
+    expect(() => encodeOscMessage('/a', [osc.float(NaN)])).toThrow(RangeError);
+    expect(() => encodeOscMessage('/a', [osc.string('a\0b')])).toThrow(RangeError);
+  });
+
+  const form = encodeTonnetz(
+    [1, 2, 3].map(n => ({ conceptId: `c${n}`, embedding: vec(n), entropy: n === 1 ? 0 : 0.4 })),
+    { seed, bpm: 120 }
+  );
+
+  it('turns a thoughtform into timed chord and note messages', () => {
+    const events = oscEvents(form);
+    const chords = events.filter(e => decode(e.packet).address === '/polytician/tonnetz/chord');
+    const notes = events.filter(e => decode(e.packet).address === '/polytician/tonnetz/note');
+    expect(chords.length).toBeGreaterThanOrEqual(3);
+    expect(notes.length).toBeGreaterThanOrEqual(chords.length * 2);
+    const first = decode(chords[0]!.packet);
+    expect(first.tags).toBe(',isiiff'); // entropy 0 stays a float
+    expect(first.args[0]).toBe(0);
+    expect(chords[0]!.atMs).toBe(0);
+    // 120 bpm: a beat is 500 ms, so a one-beat step lasts 500 ms.
+    expect(first.args[5]).toBeCloseTo(500 * form.trajectory[0]!.durationBeats, 3);
+    const times = events.map(e => e.atMs);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+    for (const n of notes) {
+      const [midi, vel] = decode(n.packet).args as number[];
+      expect(midi).toBeGreaterThanOrEqual(0);
+      expect(midi).toBeLessThanOrEqual(127);
+      expect(vel).toBeGreaterThanOrEqual(1);
+      expect(vel).toBeLessThanOrEqual(127);
+    }
+  });
+
+  it('delivers the packets over UDP in order, to loopback by default', async () => {
+    const { createSocket } = await import('node:dgram');
+    const rx = createSocket('udp4');
+    const got: Uint8Array[] = [];
+    rx.on('message', m => got.push(new Uint8Array(m)));
+    await new Promise<void>(r => rx.bind(0, '127.0.0.1', r));
+    const port = rx.address().port;
+    const fast = oscEvents({ ...form, metadata: { ...form.metadata, bpm: 300 } }).slice(0, 6);
+    await playOsc(fast, { port });
+    await new Promise(r => setTimeout(r, 50));
+    rx.close();
+    expect(got.map(g => Buffer.from(g).toString('hex'))).toEqual(
+      fast.map(e => Buffer.from(e.packet).toString('hex'))
+    );
+  });
+
+  it('stops sending when aborted', async () => {
+    const ac = new AbortController();
+    const events = [
+      { atMs: 0, packet: encodeOscMessage('/a') },
+      { atMs: 60_000, packet: encodeOscMessage('/b') },
+    ];
+    setTimeout(() => ac.abort(), 20);
+    const t0 = Date.now();
+    await playOsc(events, { port: 9, signal: ac.signal });
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
+
+describe('step duration', () => {
+  const seed = defaultProjectionSeed('test-model');
+  it('gives a longer step to a longer leap, unless the caller sets it', () => {
+    const f = encodeTonnetz(
+      [1, 2, 3, 4, 5, 6].map(n => ({ conceptId: `c${n}`, embedding: vec(n * 7) })),
+      { seed }
+    );
+    expect(f.trajectory[0]!.durationBeats).toBe(1);
+    for (const s of f.trajectory.slice(1)) {
+      expect(s.durationBeats).toBe(1 + 0.5 * Math.max(0, s.transitionFromPrev!.length - 1));
+    }
+    expect(f.trajectory.some(s => s.durationBeats > 1)).toBe(true);
+    const set = encodeTonnetz(
+      [
+        { conceptId: 'a', embedding: vec(1) },
+        { conceptId: 'b', embedding: vec(2), durationBeats: 4 },
+      ],
+      { seed }
+    );
+    expect(set.trajectory[1]!.durationBeats).toBe(4);
   });
 });

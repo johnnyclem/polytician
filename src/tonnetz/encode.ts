@@ -11,7 +11,7 @@ export interface TonnetzInput {
   embedding: ArrayLike<number>;
   /** When the thought happened; default: the step's position in the trajectory at `bpm`. */
   timestampMs?: number;
-  /** Default 1. */
+  /** Default: 1 beat, plus half a beat for each P/L/R flip beyond the first, so a leap has time to be heard. */
   durationBeats?: number;
   /** 0..1. Default: the quantization error, i.e. how far the vector sits from its triad's centre. */
   entropy?: number;
@@ -52,7 +52,9 @@ export function encodeTonnetz(
     const [theta, phi] = projectToTorus(input.embedding, options.seed);
     const snapped = snapToTriad(theta, phi);
     const entropy = clamp01(input.entropy ?? snapped.quantizationError);
-    const durationBeats = input.durationBeats ?? 1;
+    const transition = prevTriad ? shortestPLRPath(prevTriad, snapped.triad) : undefined;
+    const durationBeats =
+      input.durationBeats ?? 1 + 0.5 * Math.max(0, (transition?.length ?? 0) - 1);
     if (!(durationBeats > 0) || !Number.isFinite(durationBeats)) {
       throw new RangeError('durationBeats must be a positive number');
     }
@@ -61,7 +63,7 @@ export function encodeTonnetz(
       timestampMs: input.timestampMs ?? Math.round(beatCursor * msPerBeat),
       conceptId: input.conceptId,
       triad: toSchemaTriad(snapped.triad, [theta, phi], entropy),
-      ...(prevTriad ? { transitionFromPrev: shortestPLRPath(prevTriad, snapped.triad) } : {}),
+      ...(transition ? { transitionFromPrev: transition } : {}),
       durationBeats,
       entropy,
       ...(input.tombstone ? { tombstone: true } : {}),
